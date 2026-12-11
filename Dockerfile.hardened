@@ -1,0 +1,32 @@
+# syntax=docker/dockerfile:1
+
+FROM python:3.13-slim-trixie AS builder
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir --target=/opt/site-packages -r requirements.txt
+
+FROM gcr.io/distroless/python3-debian13:nonroot AS runtime
+
+LABEL project="Python Insecure App" \
+      service="FastAPI" \
+      security.hardened="distroless-nonroot"
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/opt/site-packages
+
+WORKDIR /app
+
+COPY --from=builder --chown=nonroot:nonroot /opt/site-packages /opt/site-packages
+COPY --chown=nonroot:nonroot app ./app
+
+USER nonroot:nonroot
+
+EXPOSE 1337
+ENTRYPOINT ["/usr/bin/python3", "-m", "fastapi", "run", "app/main.py", "--port", "1337"]
